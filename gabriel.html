@@ -129,7 +129,7 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-app.js";
     import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-auth.js";
-    import { getDatabase, ref, push, onChildAdded } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-database.js";
+    import { getDatabase, ref, push, onChildAdded, onValue, set } from "https://www.gstatic.com/firebasejs/9.23.0/firebase-database.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyCY1IuRdLObp-TzYj63qAl6wBEE8b_uOcE",
@@ -145,6 +145,7 @@
     const auth = getAuth(app);
     const db = getDatabase(app);
     const messagesRef = ref(db, "messages/global");
+    const callsRef = ref(db, "calls");
 
     const email = document.getElementById("email");
     const password = document.getElementById("password");
@@ -166,6 +167,8 @@
     let mediaRecorder;
     let audioChunks = [];
     let isRecording = false;
+    let peerConnection;
+    let localStream;
 
     loginBtn.onclick = () => {
       const mail = email.value.trim();
@@ -230,7 +233,7 @@
       const msg = input.value.trim();
       if (!msg || !userPseudo) return;
       push(messagesRef, {
-        user: userPseudo,
+        user: userPseudo        ,
         text: msg,
         timestamp: Date.now()
       });
@@ -246,7 +249,7 @@
         mediaRecorder.onstop = () => {
           const blob = new Blob(audioChunks, { type: 'audio/webm' });
           const reader = new FileReader();
-          reader.onloadend 232323          reader.onloadend  = () => {
+          reader.onloadend = () => {
             const base64Audio = reader.result;
             push(messagesRef, {
               user: userPseudo,
@@ -268,23 +271,49 @@
       }
     };
 
-    audioCallBtn.onclick = async () => {
+    async function startCall(video = false) {
       videoContainer.style.display = "flex";
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      localVideo.srcObject = stream;
-      remoteVideo.srcObject = stream; // temporaire pour test local
-      // WebRTC audio call logic to be added here
-    };
+      localStream = await navigator.mediaDevices.getUserMedia({
+        audio: true,
+        video: video
+      });
+      localVideo.srcObject = localStream;
 
-    videoCallBtn.onclick = async () => {
-      videoContainer.style.display = "flex";
-      const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-      localVideo.srcObject = stream;
-      remoteVideo.srcObject = stream; // temporaire pour test local
-      // WebRTC video call logic to be added here
-    };
+      peerConnection = new RTCPeerConnection();
+      localStream.getTracks().forEach(track => peerConnection.addTrack(track, localStream));
+
+      peerConnection.ontrack = event => {
+        remoteVideo.srcObject = event.streams[0];
+      };
+
+      peerConnection.onicecandidate = e => {
+        if (e.candidate) {
+          set(ref(db, `calls/${userPseudo}/candidate`), JSON.stringify(e.candidate));
+        }
+      };
+
+      const offer = await peerConnection.createOffer();
+      await peerConnection.setLocalDescription(offer);
+      set(ref(db, `calls/${userPseudo}/offer`), JSON.stringify(offer));
+
+      onValue(ref(db, `calls/${userPseudo}/answer`), snap => {
+        if (snap.exists()) {
+          const answer = JSON.parse(snap.val());
+          peerConnection.setRemoteDescription(new RTCSessionDescription(answer));
+        }
+      });
+
+      onValue(ref(db, `calls/${userPseudo}/candidateRemote`), snap => {
+        if (snap.exists()) {
+          const candidate = JSON.parse(snap.val());
+          peerConnection.addIceCandidate(new RTCIceCandidate(candidate));
+        }
+      });
+    }
+
+    audioCallBtn.onclick = () => startCall(false);
+    videoCallBtn.onclick = () => startCall(true);
   </script>
 
 </body>
 </html>
-
