@@ -246,4 +246,45 @@
         mediaRecorder.onstop = () => {
           const blob = new Blob(audioChunks, { type: 'audio/webm' });
           const reader = new FileReader();
-          reader.onloadend
+          reader.onloadend 232323          reader.onloadend  = () => {
+            const base64Audio = reader.result;
+            push(messagesRef, {
+              user: userPseudo,
+              text: "[Message vocal]",
+              audio: base64Audio,
+              timestamp: Date.now()
+            });
+            audioChunks = [];
+          };
+          reader.readAsDataURL(blob);
+        };
+        mediaRecorder.start();
+        recordBtn.textContent = "⏹️";
+        isRecording = true;
+      } else {
+        mediaRecorder.stop();
+        recordBtn.textContent = "🎙️";
+        isRecording = false;
+      }
+    };
+
+    audioCallBtn.onclick = async () => {
+      videoContainer.style.display = "flex";
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      localVideo.srcObject = stream;
+      remoteVideo.srcObject = stream; // temporaire pour test local
+      // WebRTC audio call logic to be added here
+    };
+
+    videoCallBtn.onclick = async () => {
+      videoContainer.style.display = "flex";
+      const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+      localVideo.srcObject = stream;
+      remoteVideo.srcObject = stream; // temporaire pour test local
+      // WebRTC video call logic to be added here
+    };
+  </script>
+
+</body>
+</html>
+
